@@ -4,6 +4,7 @@ import { AgentIcon } from './AgentManagerModal';
 import {
   Check,
   ChevronDown,
+  HelpCircle,
   Plus,
   Settings2,
   X,
@@ -19,6 +20,7 @@ interface CategorySidebarProps {
   onActivateAgent: (agentId: string) => void;
   onOpenNewAgent: () => void;
   onOpenManageAgents: () => void;
+  onOpenHelp: () => void;
   mobileOpen: boolean;
   onCloseMobile: () => void;
 }
@@ -33,6 +35,7 @@ export function CategorySidebar({
   onActivateAgent,
   onOpenNewAgent,
   onOpenManageAgents,
+  onOpenHelp,
   mobileOpen,
   onCloseMobile,
 }: CategorySidebarProps) {
@@ -66,7 +69,8 @@ export function CategorySidebar({
   };
 
   const accent = activeAgent?.accentColor ?? '#FFDE96';
-  const agentName = activeAgent?.name ?? 'Agente IA';
+  const hasAgents = agents.length > 0 && activeAgent !== null;
+  const agentName = hasAgents ? activeAgent.name : 'Nenhum agente';
 
   const sidebarContent = (
     <div className="flex h-full flex-col bg-[#19171F]">
@@ -108,36 +112,57 @@ export function CategorySidebar({
 
         {/* Agent Switcher dropdown */}
         <div ref={switcherRef} className="relative mt-2.5">
-          <button
-            type="button"
-            onClick={() => setSwitcherOpen((prev) => !prev)}
-            aria-expanded={switcherOpen}
-            className="flex w-full items-center justify-between gap-2 rounded-xl border border-[#F6FFEA]/10 bg-[#141318]/85 px-2.5 py-2 text-left transition hover:border-[#F6FFEA]/22"
-          >
-            <span className="flex min-w-0 items-center gap-2">
-              <span
-                className="flex h-6 w-6 shrink-0 items-center justify-center rounded-lg border border-[#F6FFEA]/12 bg-[#19171F]"
-                style={{ color: accent }}
-              >
-                <AgentIcon name={activeAgent?.icon} className="h-3.5 w-3.5" />
-              </span>
+          {!hasAgents ? (
+            <button
+              type="button"
+              onClick={() => {
+                onCloseMobile();
+                onOpenNewAgent();
+              }}
+              className="flex w-full items-center justify-between gap-2 rounded-xl border border-dashed border-[#FFDE96]/35 bg-[#141318]/80 px-2.5 py-2 text-left text-xs transition hover:border-[#FFDE96]/60 hover:bg-[#FFDE96]/[0.06]"
+            >
               <span className="min-w-0 leading-tight">
-                <span className="block truncate text-xs font-semibold text-[#F6FFEA]">
-                  {agentName}
+                <span className="block truncate font-medium text-[#F6FFEA]/82">
+                  Nenhum agente
                 </span>
-                <span className="block text-[10px] tabular-nums text-[#F6FFEA]/50">
-                  {totalSkills} {totalSkills === 1 ? 'skill' : 'skills'}
+                <span className="block text-[10px] text-[#FFDE96]">
+                  + Novo Agente
                 </span>
               </span>
-            </span>
-            <ChevronDown
-              className={`h-3.5 w-3.5 shrink-0 text-[#F6FFEA]/48 transition-transform ${
-                switcherOpen ? 'rotate-180' : ''
-              }`}
-            />
-          </button>
+              <Plus className="h-3.5 w-3.5 shrink-0 text-[#FFDE96]" />
+            </button>
+          ) : (
+            <button
+              type="button"
+              onClick={() => setSwitcherOpen((prev) => !prev)}
+              aria-expanded={switcherOpen}
+              className="flex w-full items-center justify-between gap-2 rounded-xl border border-[#F6FFEA]/10 bg-[#141318]/85 px-2.5 py-2 text-left transition hover:border-[#F6FFEA]/22"
+            >
+              <span className="flex min-w-0 items-center gap-2">
+                <span
+                  className="flex h-6 w-6 shrink-0 items-center justify-center rounded-lg border border-[#F6FFEA]/12 bg-[#19171F]"
+                  style={{ color: accent }}
+                >
+                  <AgentIcon name={activeAgent?.icon} className="h-3.5 w-3.5" />
+                </span>
+                <span className="min-w-0 leading-tight">
+                  <span className="block truncate text-xs font-semibold text-[#F6FFEA]">
+                    {agentName}
+                  </span>
+                  <span className="block text-[10px] tabular-nums text-[#F6FFEA]/50">
+                    {totalSkills} {totalSkills === 1 ? 'skill' : 'skills'}
+                  </span>
+                </span>
+              </span>
+              <ChevronDown
+                className={`h-3.5 w-3.5 shrink-0 text-[#F6FFEA]/48 transition-transform ${
+                  switcherOpen ? 'rotate-180' : ''
+                }`}
+              />
+            </button>
+          )}
 
-          {switcherOpen && (
+          {switcherOpen && hasAgents && (
             <div className="absolute inset-x-0 top-full z-40 mt-1.5 overflow-hidden rounded-xl border border-[#F6FFEA]/14 bg-[#19171F] p-1.5 shadow-[0_14px_34px_rgba(0,0,0,0.52)] animate-tooltip-in">
               <div className="custom-scrollbar max-h-48 space-y-0.5 overflow-y-auto">
                 {agents.map((agent) => {
@@ -294,19 +319,35 @@ export function CategorySidebar({
         </div>
       </nav>
 
-      {/* Subtle footer note */}
-      <div className="border-t border-[#F6FFEA]/[0.08] px-4 py-3 text-[10px] leading-relaxed text-[#F6FFEA]/48">
+      {/* Subtle footer note + Help button */}
+      <div className="space-y-2 border-t border-[#F6FFEA]/[0.08] px-3 py-2.5 text-[10px] leading-relaxed text-[#F6FFEA]/48">
         {selectedCategoryId ? (
           <button
             type="button"
             onClick={() => handlePick(null)}
-            className="w-full text-left font-medium text-[#FFDE96] transition hover:text-[#F6FFEA]"
+            className="block w-full px-1 text-left font-medium text-[#FFDE96] transition hover:text-[#F6FFEA]"
           >
             ← Voltar à visão orbital
           </button>
         ) : (
-          <span>Selecione uma categoria para alinhar suas skills em linha.</span>
+          <p className="px-1">
+            {hasAgents
+              ? 'Selecione uma categoria para alinhar suas skills em linha.'
+              : 'Importe um preset ou crie um agente para começar.'}
+          </p>
         )}
+
+        <button
+          type="button"
+          onClick={() => {
+            onCloseMobile();
+            onOpenHelp();
+          }}
+          className="flex w-full items-center gap-2 rounded-lg border border-[#F6FFEA]/10 bg-[#141318]/70 px-2.5 py-1.5 text-[11px] font-medium text-[#F6FFEA]/72 transition hover:border-[#F6FFEA]/22 hover:text-[#F6FFEA]"
+        >
+          <HelpCircle className="h-3.5 w-3.5 shrink-0 text-[#62C4DA]" />
+          <span>Ajuda</span>
+        </button>
       </div>
     </div>
   );

@@ -282,6 +282,11 @@ export function SkillDrawer({
                   >
                     {SOURCE_LABELS[skill.source]}
                   </span>
+                  {skill.fileKind === 'file' && (
+                    <span className="rounded-full border border-[#F6FFEA]/15 bg-[#F6FFEA]/[0.05] px-2 py-0.5 text-[10px] font-medium text-[#F6FFEA]/72">
+                      Arquivo
+                    </span>
+                  )}
                   {skill.pluginName && (
                     <span className="inline-flex items-center gap-1 rounded-full border border-[#62C4DA]/20 bg-[#62C4DA]/10 px-2 py-0.5 text-[10px] text-[#62C4DA]">
                       <Package className="h-2.5 w-2.5" />
@@ -450,7 +455,9 @@ export function SkillDrawer({
             {confirmDelete && (
               <div className="flex w-full items-center justify-between gap-2 rounded-xl border border-[#C93638]/45 bg-[#C93638]/14 px-3 py-2">
                 <span className="text-[11px] text-[#F6FFEA]/90">
-                  Mover para a Lixeira?
+                  {skill.fileKind === 'file'
+                    ? 'Mover apenas este arquivo para a Lixeira?'
+                    : 'Mover para a Lixeira?'}
                 </span>
                 <div className="flex items-center gap-1.5">
                   <button

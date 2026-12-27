@@ -17,6 +17,7 @@ import {
   Terminal,
   Wand2,
   Save,
+  HelpCircle,
   type LucideIcon,
 } from 'lucide-react';
 
@@ -87,6 +88,7 @@ interface AgentManagerModalProps {
     patch: Partial<Pick<AgentProfile, 'name' | 'accentColor' | 'icon' | 'sources'>>
   ) => Promise<void>;
   onDeleteAgent: (id: string) => Promise<void>;
+  onOpenHelp?: () => void;
   onError: (message: string) => void;
   onSuccess: (message: string) => void;
 }
@@ -107,6 +109,7 @@ export function AgentManagerModal({
   onCreateAgent,
   onUpdateAgent,
   onDeleteAgent,
+  onOpenHelp,
   onError,
   onSuccess,
 }: AgentManagerModalProps) {
@@ -305,11 +308,15 @@ export function AgentManagerModal({
   };
 
   const handleDelete = async () => {
-    if (!selectedAgent || agents.length <= 1) return;
+    if (!selectedAgent) return;
     setIsSaving(true);
     try {
       await onDeleteAgent(selectedAgent.id);
-      onSuccess(`Agente "${selectedAgent.name}" excluído.`);
+      onSuccess(
+        agents.length === 1
+          ? `Agente "${selectedAgent.name}" excluído. Retornando à tela inicial.`
+          : `Agente "${selectedAgent.name}" excluído.`
+      );
       setConfirmDelete(false);
     } catch (err) {
       onError(err instanceof Error ? err.message : 'Erro ao excluir agente.');
@@ -519,14 +526,26 @@ export function AgentManagerModal({
                   </p>
                 </div>
 
-                <button
-                  type="button"
-                  onClick={handlePickFolder}
-                  className="inline-flex items-center gap-1.5 rounded-xl border border-[#FFDE96]/35 bg-[#FFDE96]/12 px-2.5 py-1.5 text-[11px] font-medium text-[#FFDE96] transition hover:border-[#FFDE96]/60 hover:bg-[#FFDE96]/20"
-                >
-                  <FolderPlus className="h-3.5 w-3.5" />
-                  Adicionar pasta...
-                </button>
+                <div className="flex flex-wrap items-center gap-1.5">
+                  {onOpenHelp && (
+                    <button
+                      type="button"
+                      onClick={onOpenHelp}
+                      className="inline-flex items-center gap-1 rounded-xl border border-[#F6FFEA]/12 bg-[#F6FFEA]/[0.04] px-2.5 py-1.5 text-[11px] font-medium text-[#62C4DA] transition hover:border-[#62C4DA]/45 hover:bg-[#62C4DA]/12"
+                    >
+                      <HelpCircle className="h-3.5 w-3.5" />
+                      Ver guia de caminhos
+                    </button>
+                  )}
+                  <button
+                    type="button"
+                    onClick={handlePickFolder}
+                    className="inline-flex items-center gap-1.5 rounded-xl border border-[#FFDE96]/35 bg-[#FFDE96]/12 px-2.5 py-1.5 text-[11px] font-medium text-[#FFDE96] transition hover:border-[#FFDE96]/60 hover:bg-[#FFDE96]/20"
+                  >
+                    <FolderPlus className="h-3.5 w-3.5" />
+                    Adicionar pasta...
+                  </button>
+                </div>
               </div>
 
               {showManualInput && (
@@ -673,11 +692,13 @@ export function AgentManagerModal({
         {/* Footer actions */}
         <div className="flex flex-wrap items-center justify-between gap-2 border-t border-[#F6FFEA]/10 bg-[#141318]/65 px-5 py-3">
           <div>
-            {!isCreating && selectedAgent && agents.length > 1 && (
+            {!isCreating && selectedAgent && (
               confirmDelete ? (
-                <div className="flex items-center gap-2">
+                <div className="flex flex-wrap items-center gap-2">
                   <span className="text-[11px] text-[#FA855A]">
-                    Excluir &ldquo;{selectedAgent.name}&rdquo;?
+                    {agents.length === 1
+                      ? `Excluir "${selectedAgent.name}" e voltar à tela inicial?`
+                      : `Excluir "${selectedAgent.name}"?`}
                   </span>
                   <button
                     type="button"

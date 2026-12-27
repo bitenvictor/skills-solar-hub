@@ -7,11 +7,13 @@ Painel visual interativo em formato de sistema solar para visualizar, organizar 
 - **Sistema Solar Orbital (Editorial, sem neon):** paleta quente (`#141318`, `#19171F`, `#F6FFEA`, `#FFDE96`, `#FA855A`, `#C93638`, `#62C4DA`), esferas em acabamento cerâmica fosca, rótulos curvos entre órbitas e Sol central representando o agente ativo.
 - **Múltiplos Agentes:** crie, renomeie, personalize cor/ícone e alterne entre perfis independentes pela barra lateral esquerda.
 - **Sidebar de Categorias + Fila Horizontal:** selecione uma categoria para ocultar as demais órbitas e alinhar suavemente as skills em uma única fila horizontal à direita do Sol — os nomes aparecem em cascata assim que o alinhamento termina.
-- **Descoberta Local & Live Sync:** detecta automaticamente pastas padrão de skills no computador (Antigravity, `./skills`, Claude Code, Codex, Cursor, `~/.agents/skills`), permite vincular pastas personalizadas, ativar/ocultar fontes individualmente e forçar nova varredura (**Reescanear**).
+- **Configuração Inicial Zerada (Local):** na primeira execução o app inicia limpo com uma tela de **Boas-Vindas** oferecendo importação em 1 clique dos agentes detectados no PC (`Antigravity`, `Claude Code`, `ChatGPT / Codex`, `Cursor`), criação manual ou acesso à aba **Ajuda**. Tudo é salvo localmente em `~/.skills-solar-hub/config.json`.
+- **Descoberta Multi-Formato & Live Sync:** reconhece automaticamente `SKILL.md` (incluindo subpastas `skills/`, `.claude/skills/`, `.codex/skills/`, `.cursor/skills/`), `CLAUDE.md`, `AGENTS.md`, `commands/*.md`, `rules/*.mdc`/`.md`, `.cursorrules`, `.windsurfrules` e `copilot-instructions.md`, com deduplicação inteligente de variantes `builtin` (`swarm`).
+- **Aba de Ajuda Integrada:** guia completo em português explicando caminhos padrão de grandes marcas, configuração de agentes genéricos, exemplo copiável de frontmatter YAML e recursos de segurança.
 - **Execução em Tempo Real:** monitora execuções via transcripts, eventos HTTP (`POST /api/events`) ou simulação pela interface, conectando o Sol à skill ativa por um feixe animado que permanece nítido em qualquer nível de zoom.
 - **Gerenciamento Seguro de Skills:**
-  - Visualização completa do `SKILL.md`, metadados e histórico recente no painel lateral.
-  - Exclusão segura para Lixeira (`~/.skills-solar-hub/trash`) com confirmação e **Desfazer (Undo)** por 10s.
+  - Visualização completa do conteúdo, metadados e histórico recente no painel lateral.
+  - Exclusão segura para Lixeira (`~/.skills-solar-hub/trash`) com confirmação e **Desfazer (Undo)** por 10s — arquivos isolados (`CLAUDE.md`, `AGENTS.md`, `*.mdc`) são movidos individualmente sem afetar arquivos irmãos.
   - Ativar/desativar sem apagar (`_disabled/`).
   - Clonar ou mover skills entre agentes.
   - Abrir diretório diretamente no Explorer.

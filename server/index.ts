@@ -6,7 +6,7 @@ import cors from 'cors';
 import express, { type Request, type Response } from 'express';
 import { WebSocket, WebSocketServer } from 'ws';
 import type {
-  AgentProfile,
+  AgentPreset,
   AgentSource,
   Category,
   ExecutionEvent,
@@ -17,9 +17,11 @@ import type {
 import {
   createAgent,
   deleteAgent,
+  detectAgentPresets,
   detectInstalledSources,
   getActiveAgent,
   getPrimaryWritableDir,
+  importAgentPreset,
   loadAgentStore,
   setActiveAgent,
   updateAgent,
@@ -122,6 +124,7 @@ export async function startServer(options: StartServerOptions = {}): Promise<Run
 
   let agentStore: AgentStoreData = loadAgentStore(configPath);
   let detectedSources: AgentSource[] = detectInstalledSources();
+  let agentPresets: AgentPreset[] = detectAgentPresets();
   let skillsMap = new Map<string, Skill>();
   let categories: Category[] = [];
   const activeExecutions = new Map<string, ActiveExecution>();
@@ -129,6 +132,11 @@ export async function startServer(options: StartServerOptions = {}): Promise<Run
   const history: UsageHistoryEntry[] = [];
   let watchedDirs: string[] = [];
   let watcherHandle: WatchersHandle | null = null;
+
+  function refreshDiscovery(): void {
+    detectedSources = detectInstalledSources();
+    agentPresets = detectAgentPresets();
+  }
 
   function stripSkillContent(skill: Skill): Skill {
     const { content: _content, frontmatter: _frontmatter, ...lite } = skill;
@@ -192,6 +200,7 @@ export async function startServer(options: StartServerOptions = {}): Promise<Run
       agents: agentStore.agents,
       activeAgentId: agentStore.activeAgentId,
       detectedSources,
+      agentPresets,
     };
   }
 
@@ -206,6 +215,7 @@ export async function startServer(options: StartServerOptions = {}): Promise<Run
       agents: agentStore.agents,
       activeAgentId: agentStore.activeAgentId,
       detectedSources,
+      agentPresets,
     };
   }
 
@@ -224,7 +234,9 @@ export async function startServer(options: StartServerOptions = {}): Promise<Run
       if (skill.name.toLowerCase() === lower) return skill;
     }
     for (const skill of skillsMap.values()) {
-      if (path.basename(skill.dirPath).toLowerCase() === lower) return skill;
+      if (skill.fileKind !== 'file' && path.basename(skill.dirPath).toLowerCase() === lower) {
+        return skill;
+      }
     }
     return undefined;
   }
@@ -402,12 +414,12 @@ export async function startServer(options: StartServerOptions = {}): Promise<Run
   }
 
   function attachWatchers(): void {
-    if (!enableWatchers) {
+    const activeAgent = getActiveAgent(agentStore);
+    if (!enableWatchers || !activeAgent) {
       watchedDirs = [];
       return;
     }
 
-    const activeAgent = getActiveAgent(agentStore);
     watcherHandle = startWatchers(
       {
         onSkillAdded: (skill) => {
@@ -460,8 +472,8 @@ export async function startServer(options: StartServerOptions = {}): Promise<Run
           const dirNorm = normalizePath(dirPath);
           const toRemove: string[] = [];
           for (const skill of skillsMap.values()) {
-            const skillDirNorm = normalizePath(skill.dirPath);
-            if (skillDirNorm === dirNorm || skillDirNorm.startsWith(`${dirNorm}/`)) {
+            const skillFileNorm = normalizePath(skill.filePath);
+            if (skillFileNorm.startsWith(`${dirNorm}/`)) {
               toRemove.push(skill.id);
             }
           }
@@ -485,9 +497,24 @@ export async function startServer(options: StartServerOptions = {}): Promise<Run
   }
 
   async function rescanActiveAgent(restartWatcher: boolean): Promise<void> {
-    detectedSources = detectInstalledSources();
+    refreshDiscovery();
     const prevMap = new Map(skillsMap);
     const activeAgent = getActiveAgent(agentStore);
+
+    if (!activeAgent) {
+      skillsMap = new Map();
+      categories = [];
+      for (const exec of activeExecutions.values()) {
+        if (exec.timeout) clearTimeout(exec.timeout);
+      }
+      activeExecutions.clear();
+      if (restartWatcher && watcherHandle) {
+        await watcherHandle.stop();
+        watcherHandle = null;
+      }
+      watchedDirs = [];
+      return;
+    }
 
     const scanned = scanAllSkills(activeAgent.sources).map((skill) => {
       const prev = prevMap.get(skill.id);
@@ -506,7 +533,6 @@ export async function startServer(options: StartServerOptions = {}): Promise<Run
     skillsMap = new Map(layout.skills.map((s) => [s.id, s]));
     categories = layout.categories;
 
-    // Clean stale activeExecutions for skills that no longer exist
     for (const [skillId, exec] of activeExecutions.entries()) {
       if (!skillsMap.has(skillId)) {
         if (exec.timeout) clearTimeout(exec.timeout);
@@ -523,13 +549,15 @@ export async function startServer(options: StartServerOptions = {}): Promise<Run
     }
   }
 
-  // Initial scan & watchers for active agent
+  // Initial scan & watchers (handles zero-config empty state cleanly!)
   const initialActiveAgent = getActiveAgent(agentStore);
-  const initialSkills = scanAllSkills(initialActiveAgent.sources);
-  const initialLayout = layoutSkillsInOrbits(initialSkills);
-  skillsMap = new Map(initialLayout.skills.map((s) => [s.id, s]));
-  categories = initialLayout.categories;
-  attachWatchers();
+  if (initialActiveAgent) {
+    const initialSkills = scanAllSkills(initialActiveAgent.sources);
+    const initialLayout = layoutSkillsInOrbits(initialSkills);
+    skillsMap = new Map(initialLayout.skills.map((s) => [s.id, s]));
+    categories = initialLayout.categories;
+    attachWatchers();
+  }
 
   // REST API — Health & Rescan
   app.get('/api/health', (_req: Request, res: Response) => {
@@ -544,8 +572,7 @@ export async function startServer(options: StartServerOptions = {}): Promise<Run
   app.post('/api/rescan', async (_req: Request, res: Response) => {
     try {
       await rescanActiveAgent(true);
-      const snapshot = buildSnapshotMessage();
-      broadcast(snapshot);
+      broadcast(buildSnapshotMessage());
       res.json({
         ok: true,
         skillCount: skillsMap.size,
@@ -559,15 +586,47 @@ export async function startServer(options: StartServerOptions = {}): Promise<Run
 
   // REST API — Agents
   app.get('/api/agents', (_req: Request, res: Response) => {
-    detectedSources = detectInstalledSources();
+    refreshDiscovery();
     res.json({
       agents: agentStore.agents,
       activeAgentId: agentStore.activeAgentId,
       detectedSources,
+      agentPresets,
     });
   });
 
-  app.post('/api/agents', (req: Request, res: Response) => {
+  app.post('/api/agents/import-preset', async (req: Request, res: Response) => {
+    try {
+      const body = req.body as { presetId?: unknown };
+      if (typeof body?.presetId !== 'string' || !body.presetId.trim()) {
+        res.status(400).json({ error: 'Campo "presetId" é obrigatório.' });
+        return;
+      }
+      const wasActiveEmpty = !agentStore.activeAgentId;
+      const result = importAgentPreset(body.presetId.trim(), configPath);
+      agentStore = result.store;
+      refreshDiscovery();
+
+      if (wasActiveEmpty || result.agent.id === agentStore.activeAgentId) {
+        await rescanActiveAgent(true);
+        broadcast(buildSnapshotMessage());
+      }
+      broadcast(buildAgentsUpdatedMessage());
+
+      res.status(201).json({
+        ok: true,
+        agent: result.agent,
+        agents: agentStore.agents,
+        activeAgentId: agentStore.activeAgentId,
+        detectedSources,
+        agentPresets,
+      });
+    } catch (err) {
+      res.status(getErrorStatus(err)).json({ error: getErrorMessage(err) });
+    }
+  });
+
+  app.post('/api/agents', async (req: Request, res: Response) => {
     try {
       const body = req.body as {
         name?: string;
@@ -575,6 +634,7 @@ export async function startServer(options: StartServerOptions = {}): Promise<Run
         icon?: string;
         sources?: Partial<AgentSource>[];
       };
+      const wasEmpty = agentStore.agents.length === 0;
       const result = createAgent(
         {
           name: body?.name ?? '',
@@ -585,14 +645,21 @@ export async function startServer(options: StartServerOptions = {}): Promise<Run
         configPath
       );
       agentStore = result.store;
-      detectedSources = detectInstalledSources();
+      refreshDiscovery();
+
+      if (wasEmpty || result.agent.id === agentStore.activeAgentId) {
+        await rescanActiveAgent(true);
+        broadcast(buildSnapshotMessage());
+      }
       broadcast(buildAgentsUpdatedMessage());
+
       res.status(201).json({
         ok: true,
         agent: result.agent,
         agents: agentStore.agents,
         activeAgentId: agentStore.activeAgentId,
         detectedSources,
+        agentPresets,
       });
     } catch (err) {
       res.status(getErrorStatus(err)).json({ error: getErrorMessage(err) });
@@ -609,7 +676,7 @@ export async function startServer(options: StartServerOptions = {}): Promise<Run
       };
       const result = updateAgent(req.params.id, body ?? {}, configPath);
       agentStore = result.store;
-      detectedSources = detectInstalledSources();
+      refreshDiscovery();
 
       if (result.agent.id === agentStore.activeAgentId) {
         await rescanActiveAgent(true);
@@ -623,6 +690,7 @@ export async function startServer(options: StartServerOptions = {}): Promise<Run
         agents: agentStore.agents,
         activeAgentId: agentStore.activeAgentId,
         detectedSources,
+        agentPresets,
       });
     } catch (err) {
       res.status(getErrorStatus(err)).json({ error: getErrorMessage(err) });
@@ -634,9 +702,9 @@ export async function startServer(options: StartServerOptions = {}): Promise<Run
       const wasActive = req.params.id === agentStore.activeAgentId;
       const result = deleteAgent(req.params.id, configPath);
       agentStore = result.store;
-      detectedSources = detectInstalledSources();
+      refreshDiscovery();
 
-      if (wasActive) {
+      if (wasActive || agentStore.agents.length === 0) {
         await rescanActiveAgent(true);
         broadcast(buildSnapshotMessage());
       }
@@ -648,6 +716,7 @@ export async function startServer(options: StartServerOptions = {}): Promise<Run
         agents: agentStore.agents,
         activeAgentId: agentStore.activeAgentId,
         detectedSources,
+        agentPresets,
       });
     } catch (err) {
       res.status(getErrorStatus(err)).json({ error: getErrorMessage(err) });
@@ -668,6 +737,7 @@ export async function startServer(options: StartServerOptions = {}): Promise<Run
         agents: agentStore.agents,
         activeAgentId: agentStore.activeAgentId,
         detectedSources,
+        agentPresets,
         skillCount: skillsMap.size,
       });
     } catch (err) {
@@ -686,10 +756,10 @@ export async function startServer(options: StartServerOptions = {}): Promise<Run
       agents: agentStore.agents,
       activeAgentId: agentStore.activeAgentId,
       detectedSources,
+      agentPresets,
     });
   });
 
-  // Register restore BEFORE /api/skills/:id
   app.post('/api/skills/restore', async (req: Request, res: Response) => {
     try {
       const body = req.body as { trashId?: unknown };

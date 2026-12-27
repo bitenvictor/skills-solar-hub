@@ -22,6 +22,16 @@ export interface AgentProfile {
   createdAt: string;
 }
 
+export interface AgentPreset {
+  id: string;
+  name: string;
+  description: string;
+  accentColor: string;
+  icon: string;
+  detected: boolean;
+  sources: AgentSource[];
+}
+
 export interface SkillIssue {
   code: 'invalid_frontmatter' | 'missing_description' | 'duplicate_name' | 'read_error';
   message: string;
@@ -68,6 +78,7 @@ export interface Skill {
   disabled?: boolean;
   issues?: SkillIssue[];
   sourceId?: string;
+  fileKind?: 'folder' | 'file';
   content?: string;
   frontmatter?: Record<string, unknown>;
 }
@@ -92,12 +103,14 @@ export type WsMessage =
       agents: AgentProfile[];
       activeAgentId: string;
       detectedSources: AgentSource[];
+      agentPresets: AgentPreset[];
     }
   | {
       type: 'agents:updated';
       agents: AgentProfile[];
       activeAgentId: string;
       detectedSources: AgentSource[];
+      agentPresets: AgentPreset[];
     }
   | {
       type: 'skill:added';

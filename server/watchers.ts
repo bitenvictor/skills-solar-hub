@@ -6,6 +6,7 @@ import type { AgentSource, Skill } from '../shared/types.js';
 import {
   getSkillDirs,
   inferSourceFromPath,
+  isSupportedSkillFile,
   normalizePath,
   parseSkillFile,
 } from './skillScanner.js';
@@ -26,11 +27,16 @@ export interface WatchersHandle {
 
 const DEBOUNCE_MS = 150;
 const TRANSCRIPT_EXECUTION_MS = 6000;
-const IGNORED_CWD_DIRS = new Set(['node_modules', '.git', 'dist', 'dist-electron', 'release', 'src', 'server', 'shared']);
-
-function isSkillFile(filePath: string): boolean {
-  return path.basename(filePath).toLowerCase() === 'skill.md';
-}
+const IGNORED_CWD_DIRS = new Set([
+  'node_modules',
+  '.git',
+  'dist',
+  'dist-electron',
+  'release',
+  'src',
+  'server',
+  'shared',
+]);
 
 function isTranscriptFile(filePath: string): boolean {
   const norm = filePath.replace(/\\/g, '/').toLowerCase();
@@ -112,6 +118,7 @@ export function startWatchers(
       const parsed = parseSkillFile(resolved, inferred.source, inferred.pluginName, {
         disabled: inferred.disabled,
         sourceId: inferred.sourceId,
+        fileKind: inferred.fileKind,
       });
       if (!parsed) return;
 
@@ -144,13 +151,13 @@ export function startWatchers(
 
     skillWatcher
       .on('add', (filePath) => {
-        if (isSkillFile(filePath)) scheduleFileEvent(filePath, 'add');
+        if (isSupportedSkillFile(filePath)) scheduleFileEvent(filePath, 'add');
       })
       .on('change', (filePath) => {
-        if (isSkillFile(filePath)) scheduleFileEvent(filePath, 'change');
+        if (isSupportedSkillFile(filePath)) scheduleFileEvent(filePath, 'change');
       })
       .on('unlink', (filePath) => {
-        if (isSkillFile(filePath)) scheduleFileEvent(filePath, 'unlink');
+        if (isSupportedSkillFile(filePath)) scheduleFileEvent(filePath, 'unlink');
       })
       .on('unlinkDir', (dirPath) => {
         const dirNorm = normalizePath(dirPath);
@@ -195,19 +202,19 @@ export function startWatchers(
     localWatcher
       .on('add', (filePath) => {
         const norm = normalizePath(filePath);
-        if (norm.startsWith(`${localSkillsNorm}/`) && isSkillFile(filePath)) {
+        if (norm.startsWith(`${localSkillsNorm}/`) && isSupportedSkillFile(filePath)) {
           scheduleFileEvent(filePath, 'add');
         }
       })
       .on('change', (filePath) => {
         const norm = normalizePath(filePath);
-        if (norm.startsWith(`${localSkillsNorm}/`) && isSkillFile(filePath)) {
+        if (norm.startsWith(`${localSkillsNorm}/`) && isSupportedSkillFile(filePath)) {
           scheduleFileEvent(filePath, 'change');
         }
       })
       .on('unlink', (filePath) => {
         const norm = normalizePath(filePath);
-        if (norm.startsWith(`${localSkillsNorm}/`) && isSkillFile(filePath)) {
+        if (norm.startsWith(`${localSkillsNorm}/`) && isSupportedSkillFile(filePath)) {
           scheduleFileEvent(filePath, 'unlink');
         }
       })
@@ -288,13 +295,12 @@ export function startWatchers(
       const skillByNormPath = skills.map((s) => ({
         id: s.id,
         normFile: normalizePath(s.filePath),
-        normDir: normalizePath(s.dirPath),
       }));
 
       for (const line of lines) {
         const trimmed = line.trim();
         if (!trimmed) continue;
-        if (!/skill\.md/i.test(trimmed)) continue;
+        if (!/(skill\.md|claude\.md|agents\.md|\.mdc|commands\/)/i.test(trimmed)) continue;
 
         const normalizedLine = trimmed.replace(/\\\\/g, '/').replace(/\\/g, '/').toLowerCase();
         const triggered = new Set<string>();

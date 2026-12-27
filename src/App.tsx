@@ -2,6 +2,8 @@ import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import { useSkillsSocket } from './hooks/useSkillsSocket';
 import { CategorySidebar } from './components/CategorySidebar';
 import { AgentManagerModal } from './components/AgentManagerModal';
+import { WelcomeOnboarding } from './components/WelcomeOnboarding';
+import { HelpModal } from './components/HelpModal';
 import { TopHud } from './components/TopHud';
 import {
   SolarSystemCanvas,
@@ -33,6 +35,7 @@ export default function App() {
     agents,
     activeAgentId,
     detectedSources,
+    agentPresets,
     rescanning,
     connectionStatus,
     isInitialLoading,
@@ -50,6 +53,7 @@ export default function App() {
     restoreSkill,
     toggleSkillDisabled,
     transferSkill,
+    importAgentPreset,
     revealSkill,
   } = useSkillsSocket();
 
@@ -64,6 +68,7 @@ export default function App() {
 
   const [agentModalOpen, setAgentModalOpen] = useState(false);
   const [agentModalCreateMode, setAgentModalCreateMode] = useState(false);
+  const [helpModalOpen, setHelpModalOpen] = useState(false);
 
   const [toast, setToast] = useState<{ message: string; isError?: boolean } | null>(null);
   const [undoToast, setUndoToast] = useState<UndoTrashToast | null>(null);
@@ -338,6 +343,23 @@ export default function App() {
     [agents, activeAgentId, transferSkill, showToast]
   );
 
+  const handleImportPreset = useCallback(
+    async (presetId: string) => {
+      try {
+        const created = await importAgentPreset(presetId);
+        setSelectedCategoryId(null);
+        setSelectedSkillId(null);
+        showToast(`Agente "${created.name}" importado!`);
+      } catch (err) {
+        showToast(
+          err instanceof Error ? err.message : 'Erro ao importar preset.',
+          true
+        );
+      }
+    },
+    [importAgentPreset, showToast]
+  );
+
   const handleRevealSkill = useCallback(
     async (skill: Skill) => {
       try {
@@ -355,7 +377,7 @@ export default function App() {
   // Global keyboard shortcuts
   useEffect(() => {
     const onKeyDown = (e: KeyboardEvent) => {
-      if (agentModalOpen) return;
+      if (agentModalOpen || helpModalOpen) return;
       const target = e.target as HTMLElement | null;
       const isTyping =
         target instanceof HTMLInputElement ||
@@ -387,7 +409,7 @@ export default function App() {
 
     window.addEventListener('keydown', onKeyDown);
     return () => window.removeEventListener('keydown', onKeyDown);
-  }, [agentModalOpen, mobileSidebarOpen, selectedSkillId, searchQuery, selectedCategoryId]);
+  }, [agentModalOpen, helpModalOpen, mobileSidebarOpen, selectedSkillId, searchQuery, selectedCategoryId]);
 
   const visibleTooltip =
     hoveredInfo &&
@@ -437,6 +459,7 @@ export default function App() {
           setAgentModalCreateMode(false);
           setAgentModalOpen(true);
         }}
+        onOpenHelp={() => setHelpModalOpen(true)}
         mobileOpen={mobileSidebarOpen}
         onCloseMobile={() => setMobileSidebarOpen(false)}
       />
@@ -457,6 +480,7 @@ export default function App() {
         onSimulate={handleSimulateGlobal}
         onRescan={handleRescan}
         rescanning={rescanning}
+        onOpenHelp={() => setHelpModalOpen(true)}
         activeSkills={activeSkills}
         onFocusSkill={(id) => {
           focusSkill(id);
@@ -508,9 +532,26 @@ export default function App() {
         onCreateAgent={createAgent}
         onUpdateAgent={updateAgent}
         onDeleteAgent={deleteAgent}
+        onOpenHelp={() => setHelpModalOpen(true)}
         onError={(msg) => showToast(msg, true)}
         onSuccess={(msg) => showToast(msg)}
       />
+
+      {/* Help & Setup Guide Modal */}
+      <HelpModal open={helpModalOpen} onClose={() => setHelpModalOpen(false)} />
+
+      {/* Welcome Onboarding (zero-config first run) */}
+      {!isInitialLoading && agents.length === 0 && !agentModalOpen && !helpModalOpen && (
+        <WelcomeOnboarding
+          presets={agentPresets}
+          onImportPreset={handleImportPreset}
+          onCreateCustom={() => {
+            setAgentModalCreateMode(true);
+            setAgentModalOpen(true);
+          }}
+          onOpenHelp={() => setHelpModalOpen(true)}
+        />
+      )}
 
       {/* Initial loading overlay */}
       {isInitialLoading && skills.length === 0 && (
@@ -524,8 +565,8 @@ export default function App() {
         </div>
       )}
 
-      {/* Empty state */}
-      {!isInitialLoading && skills.length === 0 && (
+      {/* Empty state (only when at least one agent exists) */}
+      {!isInitialLoading && agents.length > 0 && skills.length === 0 && (
         <div className="pointer-events-none fixed inset-0 z-20 flex items-center justify-center px-4 md:left-60">
           <div className="pointer-events-auto flex max-w-sm flex-col items-center gap-3 rounded-2xl border border-[#F6FFEA]/10 bg-[#19171F]/90 px-6 py-6 text-center shadow-[0_12px_32px_rgba(0,0,0,0.4)] backdrop-blur-md">
             <Telescope className="h-7 w-7 text-[#FFDE96]/80" />

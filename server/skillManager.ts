@@ -7,8 +7,9 @@ import type { Skill } from '../shared/types.js';
 
 export interface TrashEntry {
   trashId: string;
-  originalDirPath: string;
-  trashDirPath: string;
+  isFile: boolean;
+  originalPath: string;
+  trashPath: string;
   trashContainerDir: string;
   skillName: string;
   deletedAt: string;
@@ -34,7 +35,7 @@ function formatFsError(err: unknown, action: string): Error {
   return new Error(`Erro ao ${action}: ${msg}`);
 }
 
-function moveDirSafe(src: string, dest: string): void {
+function moveEntrySafe(src: string, dest: string, isFile: boolean): void {
   const resolvedSrc = path.resolve(src);
   const resolvedDest = path.resolve(dest);
   fs.mkdirSync(path.dirname(resolvedDest), { recursive: true });
@@ -44,8 +45,13 @@ function moveDirSafe(src: string, dest: string): void {
   } catch (err) {
     const code = (err as NodeJS.ErrnoException | null)?.code;
     if (code === 'EXDEV') {
-      fs.cpSync(resolvedSrc, resolvedDest, { recursive: true, force: true });
-      fs.rmSync(resolvedSrc, { recursive: true, force: true });
+      if (isFile) {
+        fs.copyFileSync(resolvedSrc, resolvedDest);
+        fs.unlinkSync(resolvedSrc);
+      } else {
+        fs.cpSync(resolvedSrc, resolvedDest, { recursive: true, force: true });
+        fs.rmSync(resolvedSrc, { recursive: true, force: true });
+      }
       return;
     }
     throw err;
@@ -56,26 +62,30 @@ export function softDeleteSkill(
   skill: Skill,
   trashRoot = DEFAULT_TRASH_ROOT
 ): { trashId: string; skillName: string } {
-  const srcDir = path.resolve(skill.dirPath);
-  if (!fs.existsSync(srcDir)) {
-    throw new Error(`Pasta da skill "${skill.name}" não encontrada em ${srcDir}.`);
+  const isFile = skill.fileKind === 'file';
+  const srcPath = path.resolve(isFile ? skill.filePath : skill.dirPath);
+  if (!fs.existsSync(srcPath)) {
+    throw new Error(
+      `${isFile ? 'Arquivo' : 'Pasta'} da skill "${skill.name}" não encontrado em ${srcPath}.`
+    );
   }
 
   const trashId = crypto.randomUUID();
-  const folderName = path.basename(srcDir);
+  const baseName = path.basename(srcPath);
   const trashContainerDir = path.join(trashRoot, trashId);
-  const trashDirPath = path.join(trashContainerDir, folderName);
+  const trashPath = path.join(trashContainerDir, baseName);
 
   try {
-    moveDirSafe(srcDir, trashDirPath);
+    moveEntrySafe(srcPath, trashPath, isFile);
   } catch (err) {
     throw formatFsError(err, `mover "${skill.name}" para a lixeira`);
   }
 
   trashRegistry.set(trashId, {
     trashId,
-    originalDirPath: srcDir,
-    trashDirPath,
+    isFile,
+    originalPath: srcPath,
+    trashPath,
     trashContainerDir,
     skillName: skill.name,
     deletedAt: new Date().toISOString(),
@@ -84,21 +94,26 @@ export function softDeleteSkill(
   return { trashId, skillName: skill.name };
 }
 
-export function restoreSkill(trashId: string): { originalDirPath: string; skillName: string } {
+export function restoreSkill(trashId: string): {
+  originalPath: string;
+  originalDirPath: string;
+  skillName: string;
+  isFile: boolean;
+} {
   const entry = trashRegistry.get(trashId);
   if (!entry) {
     throw new Error('Item da lixeira não encontrado ou já restaurado.');
   }
-  if (!fs.existsSync(entry.trashDirPath)) {
+  if (!fs.existsSync(entry.trashPath)) {
     trashRegistry.delete(trashId);
     throw new Error(`Os arquivos de "${entry.skillName}" não existem mais na lixeira.`);
   }
-  if (fs.existsSync(entry.originalDirPath)) {
-    throw new Error(`Já existe uma pasta em "${entry.originalDirPath}".`);
+  if (fs.existsSync(entry.originalPath)) {
+    throw new Error(`Já existe um item em "${entry.originalPath}".`);
   }
 
   try {
-    moveDirSafe(entry.trashDirPath, entry.originalDirPath);
+    moveEntrySafe(entry.trashPath, entry.originalPath, entry.isFile);
     try {
       fs.rmSync(entry.trashContainerDir, { recursive: true, force: true });
     } catch {
@@ -109,44 +124,58 @@ export function restoreSkill(trashId: string): { originalDirPath: string; skillN
   }
 
   trashRegistry.delete(trashId);
-  return { originalDirPath: entry.originalDirPath, skillName: entry.skillName };
+  return {
+    originalPath: entry.originalPath,
+    originalDirPath: entry.isFile ? path.dirname(entry.originalPath) : entry.originalPath,
+    skillName: entry.skillName,
+    isFile: entry.isFile,
+  };
 }
 
-export function toggleSkillDisabled(skill: Skill): { disabled: boolean; newDirPath: string } {
-  const srcDir = path.resolve(skill.dirPath);
-  if (!fs.existsSync(srcDir)) {
-    throw new Error(`Pasta da skill "${skill.name}" não encontrada em ${srcDir}.`);
+export function toggleSkillDisabled(skill: Skill): {
+  disabled: boolean;
+  newDirPath: string;
+  newFilePath: string;
+} {
+  const isFile = skill.fileKind === 'file';
+  const srcPath = path.resolve(isFile ? skill.filePath : skill.dirPath);
+  if (!fs.existsSync(srcPath)) {
+    throw new Error(
+      `${isFile ? 'Arquivo' : 'Pasta'} da skill "${skill.name}" não encontrado em ${srcPath}.`
+    );
   }
 
-  const folderName = path.basename(srcDir);
-  const parentDir = path.dirname(srcDir);
+  const baseName = path.basename(srcPath);
+  const parentDir = path.dirname(srcPath);
   const isCurrentlyDisabled =
     Boolean(skill.disabled) || path.basename(parentDir).toLowerCase() === '_disabled';
 
   if (!isCurrentlyDisabled) {
     const disabledParent = path.join(parentDir, '_disabled');
-    const destDir = path.join(disabledParent, folderName);
-    if (fs.existsSync(destDir)) {
-      throw new Error(`Já existe uma skill desativada com o nome "${folderName}".`);
+    const destPath = path.join(disabledParent, baseName);
+    if (fs.existsSync(destPath)) {
+      throw new Error(`Já existe uma skill desativada com o nome "${baseName}".`);
     }
     try {
-      moveDirSafe(srcDir, destDir);
-      return { disabled: true, newDirPath: destDir };
+      moveEntrySafe(srcPath, destPath, isFile);
+      return {
+        disabled: true,
+        newDirPath: isFile ? path.dirname(destPath) : destPath,
+        newFilePath: isFile ? destPath : path.join(destPath, path.basename(skill.filePath)),
+      };
     } catch (err) {
       throw formatFsError(err, `desativar "${skill.name}"`);
     }
   }
 
-  // Re-enable: move out of _disabled back into grandparent
   const grandparentDir = path.dirname(parentDir);
-  const destDir = path.join(grandparentDir, folderName);
-  if (fs.existsSync(destDir)) {
-    throw new Error(`Já existe uma skill ativa com o nome "${folderName}".`);
+  const destPath = path.join(grandparentDir, baseName);
+  if (fs.existsSync(destPath)) {
+    throw new Error(`Já existe uma skill ativa com o nome "${baseName}".`);
   }
 
   try {
-    moveDirSafe(srcDir, destDir);
-    // Remove _disabled directory if now empty
+    moveEntrySafe(srcPath, destPath, isFile);
     try {
       const remaining = fs.readdirSync(parentDir);
       if (remaining.length === 0) {
@@ -155,13 +184,17 @@ export function toggleSkillDisabled(skill: Skill): { disabled: boolean; newDirPa
     } catch {
       // ignore cleanup error
     }
-    return { disabled: false, newDirPath: destDir };
+    return {
+      disabled: false,
+      newDirPath: isFile ? path.dirname(destPath) : destPath,
+      newFilePath: isFile ? destPath : path.join(destPath, path.basename(skill.filePath)),
+    };
   } catch (err) {
     throw formatFsError(err, `ativar "${skill.name}"`);
   }
 }
 
-function getUniqueCopyPath(targetDir: string, folderName: string): string {
+function getUniqueCopyFolderPath(targetDir: string, folderName: string): string {
   const initial = path.join(targetDir, folderName);
   if (!fs.existsSync(initial)) return initial;
 
@@ -176,18 +209,37 @@ function getUniqueCopyPath(targetDir: string, folderName: string): string {
   return candidate;
 }
 
+function getUniqueCopyFilePath(targetDir: string, fileName: string): string {
+  const initial = path.join(targetDir, fileName);
+  if (!fs.existsSync(initial)) return initial;
+
+  const parsed = path.parse(fileName);
+  let candidate = path.join(targetDir, `${parsed.name}-copy${parsed.ext}`);
+  if (!fs.existsSync(candidate)) return candidate;
+
+  let suffix = 2;
+  while (fs.existsSync(candidate)) {
+    candidate = path.join(targetDir, `${parsed.name}-copy-${suffix}${parsed.ext}`);
+    suffix += 1;
+  }
+  return candidate;
+}
+
 export function transferSkill(
   skill: Skill,
   targetDir: string,
   mode: 'copy' | 'move'
-): { newDirPath: string; mode: 'copy' | 'move' } {
-  const srcDir = path.resolve(skill.dirPath);
-  if (!fs.existsSync(srcDir)) {
-    throw new Error(`Pasta da skill "${skill.name}" não encontrada em ${srcDir}.`);
+): { newDirPath: string; newFilePath: string; mode: 'copy' | 'move' } {
+  const isFile = skill.fileKind === 'file';
+  const srcPath = path.resolve(isFile ? skill.filePath : skill.dirPath);
+  if (!fs.existsSync(srcPath)) {
+    throw new Error(
+      `${isFile ? 'Arquivo' : 'Pasta'} da skill "${skill.name}" não encontrado em ${srcPath}.`
+    );
   }
 
   const resolvedTarget = path.resolve(targetDir);
-  const folderName = path.basename(srcDir);
+  const baseName = path.basename(srcPath);
 
   try {
     fs.mkdirSync(resolvedTarget, { recursive: true });
@@ -196,28 +248,42 @@ export function transferSkill(
   }
 
   if (mode === 'copy') {
-    const destDir = getUniqueCopyPath(resolvedTarget, folderName);
+    const destPath = isFile
+      ? getUniqueCopyFilePath(resolvedTarget, baseName)
+      : getUniqueCopyFolderPath(resolvedTarget, baseName);
     try {
-      fs.cpSync(srcDir, destDir, { recursive: true });
-      return { newDirPath: destDir, mode };
+      if (isFile) {
+        fs.copyFileSync(srcPath, destPath);
+        return { newDirPath: path.dirname(destPath), newFilePath: destPath, mode };
+      }
+      fs.cpSync(srcPath, destPath, { recursive: true });
+      return {
+        newDirPath: destPath,
+        newFilePath: path.join(destPath, path.basename(skill.filePath)),
+        mode,
+      };
     } catch (err) {
       throw formatFsError(err, `clonar "${skill.name}"`);
     }
   }
 
-  const destDir = path.join(resolvedTarget, folderName);
-  if (path.resolve(destDir).toLowerCase() === srcDir.toLowerCase()) {
-    return { newDirPath: srcDir, mode };
+  const destPath = path.join(resolvedTarget, baseName);
+  if (path.resolve(destPath).toLowerCase() === srcPath.toLowerCase()) {
+    return { newDirPath: skill.dirPath, newFilePath: skill.filePath, mode };
   }
-  if (fs.existsSync(destDir)) {
+  if (fs.existsSync(destPath)) {
     throw new Error(
-      `Já existe uma skill chamada "${folderName}" na pasta de destino "${resolvedTarget}".`
+      `Já existe uma skill chamada "${baseName}" na pasta de destino "${resolvedTarget}".`
     );
   }
 
   try {
-    moveDirSafe(srcDir, destDir);
-    return { newDirPath: destDir, mode };
+    moveEntrySafe(srcPath, destPath, isFile);
+    return {
+      newDirPath: isFile ? path.dirname(destPath) : destPath,
+      newFilePath: isFile ? destPath : path.join(destPath, path.basename(skill.filePath)),
+      mode,
+    };
   } catch (err) {
     throw formatFsError(err, `mover "${skill.name}"`);
   }

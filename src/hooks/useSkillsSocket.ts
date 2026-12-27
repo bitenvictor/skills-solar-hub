@@ -1,5 +1,6 @@
 import { useCallback, useEffect, useRef, useState } from 'react';
 import type {
+  AgentPreset,
   AgentProfile,
   AgentSource,
   Category,
@@ -22,6 +23,7 @@ interface SkillsApiResponse {
   agents?: AgentProfile[];
   activeAgentId?: string;
   detectedSources?: AgentSource[];
+  agentPresets?: AgentPreset[];
 }
 
 const MAX_HISTORY = 100;
@@ -55,6 +57,7 @@ export function useSkillsSocket() {
   const [agents, setAgents] = useState<AgentProfile[]>([]);
   const [activeAgentId, setActiveAgentId] = useState<string>('');
   const [detectedSources, setDetectedSources] = useState<AgentSource[]>([]);
+  const [agentPresets, setAgentPresets] = useState<AgentPreset[]>([]);
   const [rescanning, setRescanning] = useState(false);
 
   const [connectionStatus, setConnectionStatus] =
@@ -105,6 +108,9 @@ export function useSkillsSocket() {
     if (Array.isArray(data.detectedSources)) {
       setDetectedSources(data.detectedSources);
     }
+    if (Array.isArray(data.agentPresets)) {
+      setAgentPresets(data.agentPresets);
+    }
     setIsInitialLoading(false);
     setLastError(null);
   }, []);
@@ -120,6 +126,9 @@ export function useSkillsSocket() {
           setAgents(msg.agents);
           setActiveAgentId(msg.activeAgentId);
           setDetectedSources(msg.detectedSources);
+          if (Array.isArray(msg.agentPresets)) {
+            setAgentPresets(msg.agentPresets);
+          }
           break;
         }
         case 'skill:added': {
@@ -537,6 +546,24 @@ export function useSkillsSocket() {
     []
   );
 
+  const importAgentPreset = useCallback(
+    async (presetId: string): Promise<AgentProfile> => {
+      const response = await fetch('/api/agents/import-preset', {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({ presetId }),
+      });
+      if (!response.ok) {
+        throw new Error(
+          await readErrorMessage(response, 'Falha ao importar preset de agente.')
+        );
+      }
+      const data = (await response.json()) as { agent?: AgentProfile } & AgentProfile;
+      return data.agent ?? data;
+    },
+    []
+  );
+
   const revealSkill = useCallback(async (skill: Skill): Promise<void> => {
     if (window.desktopHub?.revealInExplorer) {
       await window.desktopHub.revealInExplorer(skill.filePath);
@@ -563,6 +590,7 @@ export function useSkillsSocket() {
     agents,
     activeAgentId,
     detectedSources,
+    agentPresets,
     rescanning,
     connectionStatus,
     isInitialLoading,
@@ -580,6 +608,7 @@ export function useSkillsSocket() {
     restoreSkill,
     toggleSkillDisabled,
     transferSkill,
+    importAgentPreset,
     revealSkill,
   };
 }

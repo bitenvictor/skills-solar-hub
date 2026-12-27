@@ -16,6 +16,7 @@ import {
   Maximize2,
   PanelBottomClose,
   RefreshCw,
+  HelpCircle,
 } from 'lucide-react';
 
 export type ConnectionStatus = 'connecting' | 'connected' | 'disconnected';
@@ -36,6 +37,7 @@ interface TopHudProps {
   onSimulate: () => void;
   onRescan: () => void;
   rescanning: boolean;
+  onOpenHelp: () => void;
   activeSkills: Skill[];
   onFocusSkill: (skillId: string) => void;
   onOpenMobileSidebar: () => void;
@@ -82,6 +84,7 @@ export function TopHud({
   onSimulate,
   onRescan,
   rescanning,
+  onOpenHelp,
   activeSkills,
   onFocusSkill,
   onOpenMobileSidebar,
@@ -249,6 +252,15 @@ export function TopHud({
           style={isDesktop ? NO_DRAG_STYLE : undefined}
           className="order-2 flex shrink-0 items-center gap-1.5 sm:order-3"
         >
+          <button
+            type="button"
+            onClick={onOpenHelp}
+            title="Ajuda: caminhos, formatos e segurança"
+            className="inline-flex h-8 w-8 items-center justify-center rounded-xl border border-[#F6FFEA]/10 bg-[#F6FFEA]/[0.04] text-[#F6FFEA]/75 transition hover:border-[#F6FFEA]/22 hover:text-[#F6FFEA]"
+          >
+            <HelpCircle className="h-3.5 w-3.5 text-[#62C4DA]" />
+          </button>
+
           <button
             type="button"
             onClick={onRescan}
