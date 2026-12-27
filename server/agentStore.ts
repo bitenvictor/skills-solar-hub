@@ -2,7 +2,15 @@ import crypto from 'node:crypto';
 import fs from 'node:fs';
 import os from 'node:os';
 import path from 'node:path';
-import type { AgentPreset, AgentProfile, AgentSource, AgentSourceKind } from '../shared/types.js';
+import type {
+  AgentPreset,
+  AgentProfile,
+  AgentSource,
+  AgentSourceKind,
+  AgentSunStyle,
+  SunFillMode,
+  SunGradientOrigin,
+} from '../shared/types.js';
 
 export interface AgentStoreData {
   agents: AgentProfile[];
@@ -13,6 +21,7 @@ export interface CreateAgentInput {
   name: string;
   accentColor?: string;
   icon?: string;
+  sunStyle?: AgentSunStyle;
   sources?: Partial<AgentSource>[];
 }
 
@@ -20,7 +29,41 @@ export interface UpdateAgentPatch {
   name?: string;
   accentColor?: string;
   icon?: string;
+  sunStyle?: AgentSunStyle;
   sources?: Partial<AgentSource>[];
+}
+
+const VALID_HEX = /^#([0-9a-fA-F]{6}|[0-9a-fA-F]{3})$/;
+const VALID_ORIGINS: SunGradientOrigin[] = [
+  'top-left',
+  'top',
+  'top-right',
+  'center',
+  'bottom-left',
+  'bottom-right',
+];
+
+function sanitizeSunStyle(raw: unknown, fallbackColor: string): AgentSunStyle | undefined {
+  if (!raw || typeof raw !== 'object') return undefined;
+  const obj = raw as Record<string, unknown>;
+  const mode: SunFillMode = obj.mode === 'gradient' ? 'gradient' : 'solid';
+  const primaryColor =
+    typeof obj.primaryColor === 'string' && VALID_HEX.test(obj.primaryColor.trim())
+      ? obj.primaryColor.trim()
+      : VALID_HEX.test(fallbackColor)
+      ? fallbackColor
+      : '#62C4DA';
+  const secondaryColor =
+    typeof obj.secondaryColor === 'string' && VALID_HEX.test(obj.secondaryColor.trim())
+      ? obj.secondaryColor.trim()
+      : primaryColor;
+  const gradientOrigin: SunGradientOrigin = VALID_ORIGINS.includes(
+    obj.gradientOrigin as SunGradientOrigin
+  )
+    ? (obj.gradientOrigin as SunGradientOrigin)
+    : 'top-left';
+
+  return { mode, primaryColor, secondaryColor, gradientOrigin };
 }
 
 const DEFAULT_CONFIG_PATH = path.join(os.homedir(), '.skills-solar-hub', 'config.json');
@@ -406,11 +449,16 @@ export function createAgent(
     .filter((s) => typeof s.path === 'string' && s.path.trim().length > 0)
     .map((s, idx) => normalizeSource(s, idx));
 
+  const baseColor = input.accentColor?.trim() || '#62C4DA';
+  const sunStyle = sanitizeSunStyle(input.sunStyle, baseColor);
+  const effectiveAccent = sunStyle?.primaryColor || baseColor;
+
   const agent: AgentProfile = {
     id: `agent-${crypto.randomUUID().slice(0, 8)}`,
     name,
-    accentColor: input.accentColor?.trim() || '#62C4DA',
+    accentColor: effectiveAccent,
     icon: input.icon?.trim() || 'Bot',
+    sunStyle,
     sources,
     createdAt: new Date().toISOString(),
   };
@@ -472,17 +520,28 @@ export function updateAgent(
           .map((s, i) => normalizeSource(s, i))
       : current.sources;
 
+  const nextAccentInput =
+    patch.accentColor !== undefined && patch.accentColor.trim()
+      ? patch.accentColor.trim()
+      : current.accentColor;
+  const nextSunStyle =
+    patch.sunStyle !== undefined
+      ? sanitizeSunStyle(patch.sunStyle, nextAccentInput)
+      : current.sunStyle;
+  const effectiveAccent =
+    patch.sunStyle !== undefined && nextSunStyle
+      ? nextSunStyle.primaryColor
+      : nextAccentInput;
+
   const updated: AgentProfile = {
     ...current,
     name: nextName,
-    accentColor:
-      patch.accentColor !== undefined && patch.accentColor.trim()
-        ? patch.accentColor.trim()
-        : current.accentColor,
+    accentColor: effectiveAccent,
     icon:
       patch.icon !== undefined && patch.icon.trim()
         ? patch.icon.trim()
         : current.icon,
+    sunStyle: nextSunStyle,
     sources: nextSources,
   };
 

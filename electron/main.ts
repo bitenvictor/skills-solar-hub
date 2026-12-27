@@ -14,6 +14,7 @@ import {
   toggleCompactState,
   type WindowState,
 } from './windowState';
+import { checkLatestGithubRelease, downloadAndLaunchInstaller } from './updater';
 
 // Prevent server/index.ts from auto-starting when bundled into CJS main process
 process.env.SKILLS_SOLAR_NO_AUTOSTART = '1';
@@ -164,6 +165,36 @@ function registerIpcHandlers(): void {
       shell.showItemInFolder(path.normalize(filePath));
     }
   });
+
+  ipcMain.handle('desktop:get-app-version', () => {
+    return app.getVersion();
+  });
+
+  ipcMain.handle('desktop:check-updates', async () => {
+    return checkLatestGithubRelease(app.getVersion());
+  });
+
+  ipcMain.handle(
+    'desktop:install-update',
+    async (_event, downloadUrl: string, assetName: string) => {
+      if (typeof downloadUrl !== 'string' || !downloadUrl.startsWith('https://')) {
+        throw new Error('URL de atualização inválida.');
+      }
+      await downloadAndLaunchInstaller(
+        downloadUrl,
+        typeof assetName === 'string' ? assetName : 'Skills.Solar.Hub.Setup.exe',
+        (progress) => {
+          if (mainWindow && !mainWindow.isDestroyed()) {
+            mainWindow.webContents.send('desktop:update-progress', progress);
+          }
+        },
+        () => {
+          isQuitting = true;
+          app.quit();
+        }
+      );
+    }
+  );
 }
 
 function createTray(iconPath: string): void {

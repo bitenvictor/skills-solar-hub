@@ -719,25 +719,48 @@ export function SolarSystemCanvas({
         aria-label="Mapa editorial de skills da inteligência artificial"
       >
         <defs>
-          {/* Matte warm Sun radial gradient driven by activeAgent.accentColor */}
-          <radialGradient id="sun-matte-core" cx="38%" cy="35%" r="68%">
-            <stop offset="0%" stopColor="#FFF6DE" />
-            <stop offset="44%" stopColor={sunAccent} />
-            <stop offset="86%" stopColor="#FA855A" />
-            <stop offset="100%" stopColor="#9E4832" />
-          </radialGradient>
+          {/* Sun core & halo driven faithfully by activeAgent.sunStyle (no forced orange!) */}
+          {(() => {
+            const originMap: Record<string, { cx: string; cy: string }> = {
+              'top-left': { cx: '26%', cy: '26%' },
+              top: { cx: '50%', cy: '18%' },
+              'top-right': { cx: '74%', cy: '26%' },
+              center: { cx: '50%', cy: '50%' },
+              'bottom-left': { cx: '26%', cy: '74%' },
+              'bottom-right': { cx: '74%', cy: '74%' },
+            };
+            const style = activeAgent?.sunStyle ?? {
+              mode: 'solid' as const,
+              primaryColor: sunAccent,
+              secondaryColor: sunAccent,
+              gradientOrigin: 'top-left' as const,
+            };
+            const pos = originMap[style.gradientOrigin] ?? originMap['top-left'];
+            const isGradient = style.mode === 'gradient';
+            const stopA = style.primaryColor || sunAccent;
+            const stopB = isGradient ? style.secondaryColor || stopA : stopA;
 
-          <radialGradient id="sun-soft-halo" cx="50%" cy="50%" r="50%">
-            <stop offset="0%" stopColor={sunAccent} stopOpacity="0.28" />
-            <stop offset="42%" stopColor="#FA855A" stopOpacity="0.08" />
-            <stop offset="100%" stopColor="#141318" stopOpacity="0" />
-          </radialGradient>
+            return (
+              <>
+                <radialGradient id="sun-matte-core" cx={pos.cx} cy={pos.cy} r="85%">
+                  <stop offset="0%" stopColor={stopA} />
+                  <stop offset="100%" stopColor={stopB} />
+                </radialGradient>
 
-          <radialGradient id="sun-soft-halo-active" cx="50%" cy="50%" r="50%">
-            <stop offset="0%" stopColor={sunAccent} stopOpacity="0.42" />
-            <stop offset="45%" stopColor="#FA855A" stopOpacity="0.18" />
-            <stop offset="100%" stopColor="#141318" stopOpacity="0" />
-          </radialGradient>
+                <radialGradient id="sun-soft-halo" cx="50%" cy="50%" r="50%">
+                  <stop offset="0%" stopColor={stopA} stopOpacity="0.28" />
+                  <stop offset="48%" stopColor={stopB} stopOpacity="0.08" />
+                  <stop offset="100%" stopColor="#141318" stopOpacity="0" />
+                </radialGradient>
+
+                <radialGradient id="sun-soft-halo-active" cx="50%" cy="50%" r="50%">
+                  <stop offset="0%" stopColor={stopA} stopOpacity="0.42" />
+                  <stop offset="50%" stopColor={stopB} stopOpacity="0.18" />
+                  <stop offset="100%" stopColor="#141318" stopOpacity="0" />
+                </radialGradient>
+              </>
+            );
+          })()}
 
           {/* Curved top-arc paths centered halfway between orbits for max clearance */}
           {categories.map((cat) => {
@@ -1009,7 +1032,11 @@ export function SolarSystemCanvas({
             cx={0}
             cy={0}
             r={anyRunning ? 22 : 20}
-            fill="url(#sun-matte-core)"
+            fill={
+              activeAgent?.sunStyle?.mode === 'gradient'
+                ? 'url(#sun-matte-core)'
+                : activeAgent?.sunStyle?.primaryColor ?? sunAccent
+            }
             stroke="#F6FFEA"
             strokeOpacity={0.22}
             strokeWidth={0.8}
@@ -1024,9 +1051,23 @@ export function SolarSystemCanvas({
             strokeOpacity={0.2}
             strokeWidth={0.6}
           />
-          {/* Discreet active agent icon centered on the Sun */}
+          {/* Discreet active agent icon centered on the Sun (auto-contrasted) */}
           <foreignObject x={-8} y={-8} width={16} height={16}>
-            <div className="flex h-full w-full items-center justify-center text-[#141318]/85">
+            <div
+              className="flex h-full w-full items-center justify-center"
+              style={{
+                color: (() => {
+                  const hex = (activeAgent?.sunStyle?.primaryColor ?? sunAccent).replace('#', '');
+                  if (hex.length !== 6 && hex.length !== 3) return '#141318';
+                  const full = hex.length === 3 ? hex.split('').map((c) => c + c).join('') : hex;
+                  const r = parseInt(full.slice(0, 2), 16) / 255;
+                  const g = parseInt(full.slice(2, 4), 16) / 255;
+                  const b = parseInt(full.slice(4, 6), 16) / 255;
+                  const lum = 0.2126 * r + 0.7152 * g + 0.0722 * b;
+                  return lum > 0.5 ? '#141318' : '#F6FFEA';
+                })(),
+              }}
+            >
               <AgentIcon name={activeAgent?.icon} className="h-3.5 w-3.5" />
             </div>
           </foreignObject>

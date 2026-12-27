@@ -5,7 +5,7 @@ Painel visual interativo em formato de sistema solar para visualizar, organizar 
 ## Principais recursos
 
 - **Sistema Solar Orbital (Editorial, sem neon):** paleta quente (`#141318`, `#19171F`, `#F6FFEA`, `#FFDE96`, `#FA855A`, `#C93638`, `#62C4DA`), esferas em acabamento cerâmica fosca, rótulos curvos entre órbitas e Sol central representando o agente ativo.
-- **Múltiplos Agentes:** crie, renomeie, personalize cor/ícone e alterne entre perfis independentes pela barra lateral esquerda.
+- **Múltiplos Agentes:** crie, renomeie, personalize cor/ícone (cor sólida pura ou degradê livre de 2 cores com escolha do ponto focal na esfera) e alterne entre perfis independentes pela barra lateral esquerda.
 - **Sidebar de Categorias + Fila Horizontal:** selecione uma categoria para ocultar as demais órbitas e alinhar suavemente as skills em uma única fila horizontal à direita do Sol — os nomes aparecem em cascata assim que o alinhamento termina.
 - **Configuração Inicial Zerada (Local):** na primeira execução o app inicia limpo com uma tela de **Boas-Vindas** oferecendo importação em 1 clique dos agentes detectados no PC (`Antigravity`, `Claude Code`, `ChatGPT / Codex`, `Cursor`), criação manual ou acesso à aba **Ajuda**. Tudo é salvo localmente em `~/.skills-solar-hub/config.json`.
 - **Descoberta Multi-Formato & Live Sync:** reconhece automaticamente `SKILL.md` (incluindo subpastas `skills/`, `.claude/skills/`, `.codex/skills/`, `.cursor/skills/`), `CLAUDE.md`, `AGENTS.md`, `commands/*.md`, `rules/*.mdc`/`.md`, `.cursorrules`, `.windsurfrules` e `copilot-instructions.md`, com deduplicação inteligente de variantes `builtin` (`swarm`).
@@ -18,7 +18,7 @@ Painel visual interativo em formato de sistema solar para visualizar, organizar 
   - Clonar ou mover skills entre agentes.
   - Abrir diretório diretamente no Explorer.
   - Indicadores visuais para conflitos e erros de frontmatter/nome duplicado.
-- **App Desktop Mini-Hub (Windows):** barra de título escura integrada, **Sempre no Topo (Pin)**, modo compacto (`480×520`), bandeja do sistema (*System Tray*) e instalador NSIS.
+- **App Desktop Mini-Hub (Windows):** barra de título escura integrada, **Sempre no Topo (Pin)**, modo compacto (`480×520`), bandeja do sistema (*System Tray*), **atualização in-app com 1 clique** via GitHub Releases e instalador NSIS.
 
 ## Stack
 

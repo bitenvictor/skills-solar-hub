@@ -1,5 +1,11 @@
 import { useEffect, useMemo, useState } from 'react';
-import type { AgentProfile, AgentSource } from '../../shared/types';
+import type {
+  AgentProfile,
+  AgentSource,
+  AgentSunStyle,
+  SunFillMode,
+  SunGradientOrigin,
+} from '../../shared/types';
 import {
   X,
   Plus,
@@ -81,16 +87,40 @@ interface AgentManagerModalProps {
     name: string;
     accentColor: string;
     icon: string;
+    sunStyle?: AgentSunStyle;
     sources?: AgentSource[];
   }) => Promise<AgentProfile>;
   onUpdateAgent: (
     id: string,
-    patch: Partial<Pick<AgentProfile, 'name' | 'accentColor' | 'icon' | 'sources'>>
+    patch: Partial<Pick<AgentProfile, 'name' | 'accentColor' | 'icon' | 'sunStyle' | 'sources'>>
   ) => Promise<void>;
   onDeleteAgent: (id: string) => Promise<void>;
   onOpenHelp?: () => void;
   onError: (message: string) => void;
   onSuccess: (message: string) => void;
+}
+
+const GRADIENT_ORIGIN_OPTIONS: Array<{
+  id: SunGradientOrigin;
+  label: string;
+  css: string;
+}> = [
+  { id: 'top-left', label: 'Topo-Esq', css: '26% 26%' },
+  { id: 'top', label: 'Topo', css: '50% 18%' },
+  { id: 'top-right', label: 'Topo-Dir', css: '74% 26%' },
+  { id: 'center', label: 'Centro', css: '50% 50%' },
+  { id: 'bottom-left', label: 'Base-Esq', css: '26% 74%' },
+  { id: 'bottom-right', label: 'Base-Dir', css: '74% 74%' },
+];
+
+function getContrastIconHex(hex: string): string {
+  const clean = hex.replace('#', '');
+  if (clean.length !== 6 && clean.length !== 3) return '#141318';
+  const full = clean.length === 3 ? clean.split('').map((c) => c + c).join('') : clean;
+  const r = parseInt(full.slice(0, 2), 16) / 255;
+  const g = parseInt(full.slice(2, 4), 16) / 255;
+  const b = parseInt(full.slice(4, 6), 16) / 255;
+  return 0.2126 * r + 0.7152 * g + 0.0722 * b > 0.5 ? '#141318' : '#F6FFEA';
 }
 
 function normalizePath(p: string): string {
@@ -117,7 +147,10 @@ export function AgentManagerModal({
   const [isCreating, setIsCreating] = useState(false);
 
   const [name, setName] = useState('');
-  const [accentColor, setAccentColor] = useState<string>('#FFDE96');
+  const [accentColor, setAccentColor] = useState<string>('#62C4DA');
+  const [sunMode, setSunMode] = useState<SunFillMode>('solid');
+  const [secondaryColor, setSecondaryColor] = useState<string>('#9CC4A8');
+  const [gradientOrigin, setGradientOrigin] = useState<SunGradientOrigin>('top-left');
   const [icon, setIcon] = useState<string>('Sparkles');
   const [sources, setSources] = useState<AgentSource[]>([]);
 
@@ -146,6 +179,9 @@ export function AgentManagerModal({
       setSelectedId('');
       setName('');
       setAccentColor('#62C4DA');
+      setSunMode('solid');
+      setSecondaryColor('#9CC4A8');
+      setGradientOrigin('top-left');
       setIcon('Bot');
       setSources([]);
       return;
@@ -166,7 +202,10 @@ export function AgentManagerModal({
     if (!open || isCreating) return;
     if (!selectedAgent) return;
     setName(selectedAgent.name);
-    setAccentColor(selectedAgent.accentColor);
+    setAccentColor(selectedAgent.sunStyle?.primaryColor ?? selectedAgent.accentColor);
+    setSunMode(selectedAgent.sunStyle?.mode ?? 'solid');
+    setSecondaryColor(selectedAgent.sunStyle?.secondaryColor ?? selectedAgent.accentColor);
+    setGradientOrigin(selectedAgent.sunStyle?.gradientOrigin ?? 'top-left');
     setIcon(selectedAgent.icon);
     setSources(selectedAgent.sources.map((s) => ({ ...s })));
     setConfirmDelete(false);
@@ -196,6 +235,9 @@ export function AgentManagerModal({
     setSelectedId('');
     setName('');
     setAccentColor('#62C4DA');
+    setSunMode('solid');
+    setSecondaryColor('#9CC4A8');
+    setGradientOrigin('top-left');
     setIcon('Bot');
     setSources([]);
     setConfirmDelete(false);
@@ -279,12 +321,19 @@ export function AgentManagerModal({
       return;
     }
     setIsSaving(true);
+    const sunStyle: AgentSunStyle = {
+      mode: sunMode,
+      primaryColor: accentColor,
+      secondaryColor: sunMode === 'gradient' ? secondaryColor : accentColor,
+      gradientOrigin,
+    };
     try {
       if (isCreating) {
         const created = await onCreateAgent({
           name: cleanName,
           accentColor,
           icon,
+          sunStyle,
           sources,
         });
         await onActivateAgent(created.id);
@@ -296,6 +345,7 @@ export function AgentManagerModal({
           name: cleanName,
           accentColor,
           icon,
+          sunStyle,
           sources,
         });
         onSuccess(`Agente "${cleanName}" atualizado.`);
@@ -429,8 +479,14 @@ export function AgentManagerModal({
                 <div
                   className="flex h-9 w-9 items-center justify-center rounded-full border border-[#F6FFEA]/18"
                   style={{
-                    background: `radial-gradient(circle at 36% 32%, color-mix(in srgb, ${accentColor} 72%, #F6FFEA) 0%, ${accentColor} 72%, #24202B 120%)`,
-                    color: '#141318',
+                    background:
+                      sunMode === 'gradient'
+                        ? `radial-gradient(circle at ${
+                            GRADIENT_ORIGIN_OPTIONS.find((o) => o.id === gradientOrigin)?.css ??
+                            '26% 26%'
+                          }, ${accentColor} 0%, ${secondaryColor} 100%)`
+                        : accentColor,
+                    color: getContrastIconHex(accentColor),
                   }}
                 >
                   <AgentIcon name={icon} className="h-4 w-4" />
@@ -460,58 +516,213 @@ export function AgentManagerModal({
               )}
             </div>
 
-            {/* Color swatches & Icon selector */}
-            <div className="grid gap-4 sm:grid-cols-2">
-              <div>
-                <span className="mb-2 block text-[11px] font-medium text-[#F6FFEA]/62">
-                  Cor de destaque
+            {/* Sun visual customization: Solid / 2-color Gradient + Free Colors + Focal Origin + Icon */}
+            <div className="space-y-3 rounded-xl border border-[#F6FFEA]/10 bg-[#141318]/45 p-3.5">
+              <div className="flex flex-wrap items-center justify-between gap-2">
+                <span className="text-[11px] font-medium text-[#F6FFEA]/75">
+                  Aparência do Sol central
                 </span>
-                <div className="grid grid-cols-9 gap-1.5">
-                  {EDITORIAL_SWATCHES.map((swatch) => {
-                    const active = accentColor.toLowerCase() === swatch.hex.toLowerCase();
-                    return (
-                      <button
-                        key={swatch.hex}
-                        type="button"
-                        onClick={() => setAccentColor(swatch.hex)}
-                        title={swatch.label}
-                        className={`aspect-square w-full max-w-[28px] rounded-full border transition ${
-                          active
-                            ? 'scale-110 border-[#F6FFEA] ring-2 ring-[#F6FFEA]/30'
-                            : 'border-[#F6FFEA]/18 opacity-85 hover:opacity-100'
-                        }`}
-                        style={{ backgroundColor: swatch.hex }}
-                      />
-                    );
-                  })}
+                <div className="inline-flex rounded-lg border border-[#F6FFEA]/10 bg-[#19171F] p-0.5 text-[10.5px]">
+                  <button
+                    type="button"
+                    onClick={() => setSunMode('solid')}
+                    className={`rounded-md px-2.5 py-1 font-medium transition ${
+                      sunMode === 'solid'
+                        ? 'bg-[#F6FFEA]/12 text-[#F6FFEA]'
+                        : 'text-[#F6FFEA]/55 hover:text-[#F6FFEA]'
+                    }`}
+                  >
+                    Cor sólida
+                  </button>
+                  <button
+                    type="button"
+                    onClick={() => setSunMode('gradient')}
+                    className={`rounded-md px-2.5 py-1 font-medium transition ${
+                      sunMode === 'gradient'
+                        ? 'bg-[#F6FFEA]/12 text-[#F6FFEA]'
+                        : 'text-[#F6FFEA]/55 hover:text-[#F6FFEA]'
+                    }`}
+                  >
+                    Degradê (2 cores)
+                  </button>
                 </div>
               </div>
 
-              <div>
-                <span className="mb-2 block text-[11px] font-medium text-[#F6FFEA]/62">
-                  Ícone do Sol central
-                </span>
-                <div className="grid grid-cols-8 gap-1">
-                  {AGENT_ICON_OPTIONS.map((iconName) => {
-                    const active = icon === iconName;
-                    return (
-                      <button
-                        key={iconName}
-                        type="button"
-                        onClick={() => setIcon(iconName)}
-                        title={iconName}
-                        className={`flex h-8 w-full items-center justify-center rounded-xl border transition ${
-                          active
-                            ? 'border-[#F6FFEA]/45 bg-[#F6FFEA]/12 text-[#F6FFEA]'
-                            : 'border-[#F6FFEA]/10 bg-[#141318]/75 text-[#F6FFEA]/55 hover:border-[#F6FFEA]/25 hover:text-[#F6FFEA]'
-                        }`}
-                      >
-                        <AgentIcon name={iconName} className="h-3.5 w-3.5" />
-                      </button>
-                    );
-                  })}
+              <div className="grid gap-3 sm:grid-cols-2">
+                {/* Primary color */}
+                <div className="space-y-1.5">
+                  <span className="block text-[10.5px] font-medium text-[#F6FFEA]/58">
+                    {sunMode === 'gradient' ? 'Cor principal (ponto focal)' : 'Cor da esfera'}
+                  </span>
+                  <div className="flex items-center gap-2">
+                    <label className="relative h-8 w-8 shrink-0 cursor-pointer overflow-hidden rounded-lg border border-[#F6FFEA]/20">
+                      <input
+                        type="color"
+                        value={/^#[0-9a-fA-F]{6}$/.test(accentColor) ? accentColor : '#62C4DA'}
+                        onChange={(e) => setAccentColor(e.target.value.toUpperCase())}
+                        className="absolute -inset-1 h-10 w-10 cursor-pointer border-0 bg-transparent p-0"
+                        aria-label="Escolher cor principal"
+                      />
+                    </label>
+                    <input
+                      type="text"
+                      value={accentColor}
+                      onChange={(e) => setAccentColor(e.target.value)}
+                      placeholder="#62C4DA"
+                      className="w-24 rounded-lg border border-[#F6FFEA]/12 bg-[#19171F] px-2.5 py-1.5 font-mono text-[11px] uppercase text-[#F6FFEA] outline-none focus:border-[#FFDE96]/55"
+                    />
+                  </div>
+                  <div className="grid grid-cols-9 gap-1 pt-0.5">
+                    {EDITORIAL_SWATCHES.map((swatch) => {
+                      const active = accentColor.toLowerCase() === swatch.hex.toLowerCase();
+                      return (
+                        <button
+                          key={`p-${swatch.hex}`}
+                          type="button"
+                          onClick={() => setAccentColor(swatch.hex)}
+                          title={swatch.label}
+                          className={`aspect-square w-full max-w-[24px] rounded-full border transition ${
+                            active
+                              ? 'scale-110 border-[#F6FFEA] ring-2 ring-[#F6FFEA]/30'
+                              : 'border-[#F6FFEA]/18 opacity-85 hover:opacity-100'
+                          }`}
+                          style={{ backgroundColor: swatch.hex }}
+                        />
+                      );
+                    })}
+                  </div>
                 </div>
+
+                {/* Secondary color (gradient mode) or Icon selector */}
+                {sunMode === 'gradient' ? (
+                  <div className="space-y-1.5">
+                    <span className="block text-[10.5px] font-medium text-[#F6FFEA]/58">
+                      Cor secundária (borda)
+                    </span>
+                    <div className="flex items-center gap-2">
+                      <label className="relative h-8 w-8 shrink-0 cursor-pointer overflow-hidden rounded-lg border border-[#F6FFEA]/20">
+                        <input
+                          type="color"
+                          value={
+                            /^#[0-9a-fA-F]{6}$/.test(secondaryColor) ? secondaryColor : '#9CC4A8'
+                          }
+                          onChange={(e) => setSecondaryColor(e.target.value.toUpperCase())}
+                          className="absolute -inset-1 h-10 w-10 cursor-pointer border-0 bg-transparent p-0"
+                          aria-label="Escolher cor secundária"
+                        />
+                      </label>
+                      <input
+                        type="text"
+                        value={secondaryColor}
+                        onChange={(e) => setSecondaryColor(e.target.value)}
+                        placeholder="#9CC4A8"
+                        className="w-24 rounded-lg border border-[#F6FFEA]/12 bg-[#19171F] px-2.5 py-1.5 font-mono text-[11px] uppercase text-[#F6FFEA] outline-none focus:border-[#FFDE96]/55"
+                      />
+                    </div>
+                    <div className="grid grid-cols-9 gap-1 pt-0.5">
+                      {EDITORIAL_SWATCHES.map((swatch) => {
+                        const active = secondaryColor.toLowerCase() === swatch.hex.toLowerCase();
+                        return (
+                          <button
+                            key={`s-${swatch.hex}`}
+                            type="button"
+                            onClick={() => setSecondaryColor(swatch.hex)}
+                            title={swatch.label}
+                            className={`aspect-square w-full max-w-[24px] rounded-full border transition ${
+                              active
+                                ? 'scale-110 border-[#F6FFEA] ring-2 ring-[#F6FFEA]/30'
+                                : 'border-[#F6FFEA]/18 opacity-85 hover:opacity-100'
+                            }`}
+                            style={{ backgroundColor: swatch.hex }}
+                          />
+                        );
+                      })}
+                    </div>
+                  </div>
+                ) : (
+                  <div>
+                    <span className="mb-1.5 block text-[10.5px] font-medium text-[#F6FFEA]/58">
+                      Ícone do Sol central
+                    </span>
+                    <div className="grid grid-cols-8 gap-1">
+                      {AGENT_ICON_OPTIONS.map((iconName) => {
+                        const active = icon === iconName;
+                        return (
+                          <button
+                            key={iconName}
+                            type="button"
+                            onClick={() => setIcon(iconName)}
+                            title={iconName}
+                            className={`flex h-8 w-full items-center justify-center rounded-xl border transition ${
+                              active
+                                ? 'border-[#F6FFEA]/45 bg-[#F6FFEA]/12 text-[#F6FFEA]'
+                                : 'border-[#F6FFEA]/10 bg-[#19171F] text-[#F6FFEA]/55 hover:border-[#F6FFEA]/25 hover:text-[#F6FFEA]'
+                            }`}
+                          >
+                            <AgentIcon name={iconName} className="h-3.5 w-3.5" />
+                          </button>
+                        );
+                      })}
+                    </div>
+                  </div>
+                )}
               </div>
+
+              {/* Extra row in gradient mode: Focal position + Icon selector */}
+              {sunMode === 'gradient' && (
+                <div className="grid gap-3 border-t border-[#F6FFEA]/[0.07] pt-3 sm:grid-cols-2">
+                  <div>
+                    <span className="mb-1.5 block text-[10.5px] font-medium text-[#F6FFEA]/58">
+                      Ponto do degradê na esfera
+                    </span>
+                    <div className="grid grid-cols-3 gap-1">
+                      {GRADIENT_ORIGIN_OPTIONS.map((opt) => {
+                        const active = gradientOrigin === opt.id;
+                        return (
+                          <button
+                            key={opt.id}
+                            type="button"
+                            onClick={() => setGradientOrigin(opt.id)}
+                            className={`rounded-lg border px-2 py-1 text-[10px] font-medium transition ${
+                              active
+                                ? 'border-[#FFDE96]/45 bg-[#FFDE96]/14 text-[#FFDE96]'
+                                : 'border-[#F6FFEA]/10 bg-[#19171F] text-[#F6FFEA]/62 hover:border-[#F6FFEA]/22 hover:text-[#F6FFEA]'
+                            }`}
+                          >
+                            {opt.label}
+                          </button>
+                        );
+                      })}
+                    </div>
+                  </div>
+
+                  <div>
+                    <span className="mb-1.5 block text-[10.5px] font-medium text-[#F6FFEA]/58">
+                      Ícone do Sol central
+                    </span>
+                    <div className="grid grid-cols-8 gap-1">
+                      {AGENT_ICON_OPTIONS.map((iconName) => {
+                        const active = icon === iconName;
+                        return (
+                          <button
+                            key={iconName}
+                            type="button"
+                            onClick={() => setIcon(iconName)}
+                            title={iconName}
+                            className={`flex h-8 w-full items-center justify-center rounded-xl border transition ${
+                              active
+                                ? 'border-[#F6FFEA]/45 bg-[#F6FFEA]/12 text-[#F6FFEA]'
+                                : 'border-[#F6FFEA]/10 bg-[#19171F] text-[#F6FFEA]/55 hover:border-[#F6FFEA]/25 hover:text-[#F6FFEA]'
+                            }`}
+                          >
+                            <AgentIcon name={iconName} className="h-3.5 w-3.5" />
+                          </button>
+                        );
+                      })}
+                    </div>
+                  </div>
+                </div>
+              )}
             </div>
 
             {/* Linked Sources */}

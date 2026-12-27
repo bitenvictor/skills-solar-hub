@@ -420,6 +420,7 @@ export function useSkillsSocket() {
       name: string;
       accentColor: string;
       icon: string;
+      sunStyle?: import('../../shared/types').AgentSunStyle;
       sources?: AgentSource[];
     }): Promise<AgentProfile> => {
       const response = await fetch('/api/agents', {
@@ -439,7 +440,7 @@ export function useSkillsSocket() {
   const updateAgent = useCallback(
     async (
       id: string,
-      patch: Partial<Pick<AgentProfile, 'name' | 'accentColor' | 'icon' | 'sources'>>
+      patch: Partial<Pick<AgentProfile, 'name' | 'accentColor' | 'icon' | 'sunStyle' | 'sources'>>
     ) => {
       const response = await fetch(`/api/agents/${encodeURIComponent(id)}`, {
         method: 'PATCH',

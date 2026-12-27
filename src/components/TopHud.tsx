@@ -1,5 +1,5 @@
 import { useEffect, useRef, useState } from 'react';
-import type { Skill } from '../../shared/types';
+import type { Skill, UpdateCheckResult, UpdateProgress } from '../../shared/types';
 import {
   Search,
   X,
@@ -17,6 +17,8 @@ import {
   PanelBottomClose,
   RefreshCw,
   HelpCircle,
+  Download,
+  Loader2,
 } from 'lucide-react';
 
 export type ConnectionStatus = 'connecting' | 'connected' | 'disconnected';
@@ -100,6 +102,9 @@ export function TopHud({
 
   const [alwaysOnTop, setAlwaysOnTop] = useState(false);
   const [isCompact, setIsCompact] = useState(false);
+  const [updateInfo, setUpdateInfo] = useState<UpdateCheckResult | null>(null);
+  const [updateProgress, setUpdateProgress] = useState<UpdateProgress | null>(null);
+  const [isInstallingUpdate, setIsInstallingUpdate] = useState(false);
 
   useEffect(() => {
     if (!desktopHub) return;
@@ -118,13 +123,39 @@ export function TopHud({
     const unsubCompact = desktopHub.onCompactModeChanged((val) => {
       if (mounted) setIsCompact(val);
     });
+    const unsubProgress = desktopHub.onUpdateProgress((prog) => {
+      if (mounted) setUpdateProgress(prog);
+    });
+
+    const checkTimer = window.setTimeout(() => {
+      desktopHub
+        .checkForUpdates()
+        .then((res) => {
+          if (mounted && res.hasUpdate) setUpdateInfo(res);
+        })
+        .catch(() => {});
+    }, 3000);
 
     return () => {
       mounted = false;
+      window.clearTimeout(checkTimer);
       unsubPin();
       unsubCompact();
+      unsubProgress();
     };
   }, [desktopHub]);
+
+  const handleInstallUpdate = async () => {
+    if (!desktopHub || !updateInfo?.downloadUrl || !updateInfo.assetName || isInstallingUpdate) {
+      return;
+    }
+    setIsInstallingUpdate(true);
+    try {
+      await desktopHub.downloadAndInstallUpdate(updateInfo.downloadUrl, updateInfo.assetName);
+    } catch {
+      setIsInstallingUpdate(false);
+    }
+  };
 
   const handleTogglePin = async () => {
     if (!desktopHub) return;
@@ -252,6 +283,32 @@ export function TopHud({
           style={isDesktop ? NO_DRAG_STYLE : undefined}
           className="order-2 flex shrink-0 items-center gap-1.5 sm:order-3"
         >
+          {isDesktop && updateInfo?.hasUpdate && updateInfo.downloadUrl && (
+            <button
+              type="button"
+              onClick={handleInstallUpdate}
+              disabled={isInstallingUpdate}
+              title={`Atualizar para v${updateInfo.latestVersion} com 1 clique`}
+              className="inline-flex h-8 items-center gap-1.5 rounded-xl border border-[#9CC4A8]/50 bg-[#9CC4A8]/16 px-2.5 text-[11px] font-semibold text-[#9CC4A8] transition hover:border-[#9CC4A8]/80 hover:bg-[#9CC4A8]/24 hover:text-[#F6FFEA] disabled:opacity-80"
+            >
+              {isInstallingUpdate ? (
+                <>
+                  <Loader2 className="h-3.5 w-3.5 animate-spin" />
+                  <span className="tabular-nums">
+                    {updateProgress?.status === 'installing'
+                      ? 'Instalando...'
+                      : `${updateProgress?.percent ?? 0}%`}
+                  </span>
+                </>
+              ) : (
+                <>
+                  <Download className="h-3.5 w-3.5" />
+                  <span className="hidden xl:inline">Atualizar v{updateInfo.latestVersion}</span>
+                </>
+              )}
+            </button>
+          )}
+
           <button
             type="button"
             onClick={onOpenHelp}

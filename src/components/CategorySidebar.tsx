@@ -1,11 +1,14 @@
 import { useEffect, useRef, useState } from 'react';
-import type { AgentProfile, Category } from '../../shared/types';
+import type { AgentProfile, Category, UpdateCheckResult, UpdateProgress } from '../../shared/types';
 import { AgentIcon } from './AgentManagerModal';
 import {
   Check,
   ChevronDown,
+  Download,
   HelpCircle,
+  Loader2,
   Plus,
+  RefreshCw,
   Settings2,
   X,
 } from 'lucide-react';
@@ -41,6 +44,69 @@ export function CategorySidebar({
 }: CategorySidebarProps) {
   const [switcherOpen, setSwitcherOpen] = useState(false);
   const switcherRef = useRef<HTMLDivElement>(null);
+
+  const desktopHub = typeof window !== 'undefined' ? window.desktopHub : undefined;
+  const isDesktop = Boolean(desktopHub?.isDesktop);
+  const [appVersion, setAppVersion] = useState<string>('');
+  const [checkingUpdate, setCheckingUpdate] = useState(false);
+  const [updateResult, setUpdateResult] = useState<UpdateCheckResult | null>(null);
+  const [updateNote, setUpdateNote] = useState<string | null>(null);
+  const [installing, setInstalling] = useState(false);
+  const [progress, setProgress] = useState<UpdateProgress | null>(null);
+
+  useEffect(() => {
+    if (!desktopHub) return;
+    let mounted = true;
+    desktopHub
+      .getAppVersion()
+      .then((v) => {
+        if (mounted) setAppVersion(v);
+      })
+      .catch(() => {});
+    const unsub = desktopHub.onUpdateProgress((p) => {
+      if (mounted) setProgress(p);
+    });
+    return () => {
+      mounted = false;
+      unsub();
+    };
+  }, [desktopHub]);
+
+  const handleManualUpdateCheck = async () => {
+    if (!desktopHub || checkingUpdate || installing) return;
+    if (updateResult?.hasUpdate && updateResult.downloadUrl && updateResult.assetName) {
+      setInstalling(true);
+      setUpdateNote('Baixando atualização...');
+      try {
+        await desktopHub.downloadAndInstallUpdate(
+          updateResult.downloadUrl,
+          updateResult.assetName
+        );
+      } catch (err) {
+        setInstalling(false);
+        setUpdateNote(err instanceof Error ? err.message : 'Erro ao atualizar.');
+      }
+      return;
+    }
+
+    setCheckingUpdate(true);
+    setUpdateNote(null);
+    try {
+      const res = await desktopHub.checkForUpdates();
+      setUpdateResult(res);
+      if (res.error) {
+        setUpdateNote(res.error);
+      } else if (res.hasUpdate) {
+        setUpdateNote(`Nova versão v${res.latestVersion} disponível!`);
+      } else {
+        setUpdateNote(`Você já está na última versão (v${res.currentVersion}).`);
+      }
+    } catch {
+      setUpdateNote('Falha ao verificar atualizações.');
+    } finally {
+      setCheckingUpdate(false);
+    }
+  };
 
   useEffect(() => {
     if (!switcherOpen) return;
@@ -348,6 +414,48 @@ export function CategorySidebar({
           <HelpCircle className="h-3.5 w-3.5 shrink-0 text-[#62C4DA]" />
           <span>Ajuda</span>
         </button>
+
+        {isDesktop && (
+          <div className="space-y-1">
+            <button
+              type="button"
+              onClick={handleManualUpdateCheck}
+              disabled={checkingUpdate || installing}
+              className={`flex w-full items-center justify-between gap-2 rounded-lg border px-2.5 py-1.5 text-[11px] font-medium transition disabled:opacity-75 ${
+                updateResult?.hasUpdate
+                  ? 'border-[#9CC4A8]/45 bg-[#9CC4A8]/14 text-[#9CC4A8] hover:bg-[#9CC4A8]/22'
+                  : 'border-[#F6FFEA]/10 bg-[#141318]/70 text-[#F6FFEA]/65 hover:border-[#F6FFEA]/22 hover:text-[#F6FFEA]'
+              }`}
+            >
+              <span className="flex min-w-0 items-center gap-2">
+                {checkingUpdate || installing ? (
+                  <Loader2 className="h-3.5 w-3.5 shrink-0 animate-spin" />
+                ) : updateResult?.hasUpdate ? (
+                  <Download className="h-3.5 w-3.5 shrink-0" />
+                ) : (
+                  <RefreshCw className="h-3.5 w-3.5 shrink-0 text-[#F6FFEA]/48" />
+                )}
+                <span className="truncate">
+                  {installing
+                    ? progress?.status === 'installing'
+                      ? 'Instalando...'
+                      : `Baixando ${progress?.percent ?? 0}%`
+                    : updateResult?.hasUpdate
+                    ? `Atualizar v${updateResult.latestVersion}`
+                    : 'Verificar atualização'}
+                </span>
+              </span>
+              {appVersion && (
+                <span className="shrink-0 font-mono text-[9.5px] tabular-nums text-[#F6FFEA]/42">
+                  v{appVersion}
+                </span>
+              )}
+            </button>
+            {updateNote && !installing && (
+              <p className="px-1 text-[9.5px] leading-tight text-[#F6FFEA]/55">{updateNote}</p>
+            )}
+          </div>
+        )}
       </div>
     </div>
   );

@@ -13,11 +13,46 @@ export interface AgentSource {
   exists?: boolean;
 }
 
+export type SunFillMode = 'solid' | 'gradient';
+
+export type SunGradientOrigin =
+  | 'top-left'
+  | 'top'
+  | 'top-right'
+  | 'center'
+  | 'bottom-left'
+  | 'bottom-right';
+
+export interface AgentSunStyle {
+  mode: SunFillMode;
+  primaryColor: string;
+  secondaryColor: string;
+  gradientOrigin: SunGradientOrigin;
+}
+
+export interface UpdateCheckResult {
+  currentVersion: string;
+  latestVersion: string;
+  hasUpdate: boolean;
+  releaseUrl: string;
+  downloadUrl: string | null;
+  assetName: string | null;
+  releaseNotes: string;
+  error?: string;
+}
+
+export interface UpdateProgress {
+  status: 'downloading' | 'installing' | 'error';
+  percent: number;
+  message?: string;
+}
+
 export interface AgentProfile {
   id: string;
   name: string;
   accentColor: string;
   icon: string;
+  sunStyle?: AgentSunStyle;
   sources: AgentSource[];
   createdAt: string;
 }

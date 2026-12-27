@@ -632,6 +632,7 @@ export async function startServer(options: StartServerOptions = {}): Promise<Run
         name?: string;
         accentColor?: string;
         icon?: string;
+        sunStyle?: import('../shared/types.js').AgentSunStyle;
         sources?: Partial<AgentSource>[];
       };
       const wasEmpty = agentStore.agents.length === 0;
@@ -640,6 +641,7 @@ export async function startServer(options: StartServerOptions = {}): Promise<Run
           name: body?.name ?? '',
           accentColor: body?.accentColor,
           icon: body?.icon,
+          sunStyle: body?.sunStyle,
           sources: body?.sources,
         },
         configPath
@@ -672,6 +674,7 @@ export async function startServer(options: StartServerOptions = {}): Promise<Run
         name?: string;
         accentColor?: string;
         icon?: string;
+        sunStyle?: import('../shared/types.js').AgentSunStyle;
         sources?: Partial<AgentSource>[];
       };
       const result = updateAgent(req.params.id, body ?? {}, configPath);
