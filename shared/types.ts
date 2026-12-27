@@ -1,0 +1,126 @@
+export type AgentSourceKind = 'config' | 'plugin' | 'builtin' | 'local' | 'custom';
+
+export type SkillSource = AgentSourceKind;
+
+export type SkillStatus = 'idle' | 'running' | 'completed';
+
+export interface AgentSource {
+  id: string;
+  label: string;
+  path: string;
+  kind: AgentSourceKind;
+  enabled: boolean;
+  exists?: boolean;
+}
+
+export interface AgentProfile {
+  id: string;
+  name: string;
+  accentColor: string;
+  icon: string;
+  sources: AgentSource[];
+  createdAt: string;
+}
+
+export interface SkillIssue {
+  code: 'invalid_frontmatter' | 'missing_description' | 'duplicate_name' | 'read_error';
+  message: string;
+}
+
+export interface Category {
+  id: string;
+  name: string;
+  color: string;
+  orbitRadius: number;
+  icon: string;
+  count: number;
+  description: string;
+}
+
+export interface UsageHistoryEntry {
+  id: string;
+  skillId: string;
+  skillName: string;
+  startedAt: string;
+  endedAt?: string;
+  durationMs?: number;
+  source: 'transcript' | 'api' | 'simulation';
+  status: 'running' | 'completed';
+}
+
+export interface Skill {
+  id: string;
+  name: string;
+  description: string;
+  categoryId: string;
+  categoryName: string;
+  source: SkillSource;
+  pluginName?: string;
+  filePath: string;
+  dirPath: string;
+  color: string;
+  size: number;
+  angleOffset: number;
+  orbitSpeed: number;
+  status: SkillStatus;
+  lastUsedAt?: string;
+  useCount: number;
+  disabled?: boolean;
+  issues?: SkillIssue[];
+  sourceId?: string;
+  content?: string;
+  frontmatter?: Record<string, unknown>;
+}
+
+export interface ExecutionEvent {
+  type: 'start' | 'end';
+  skillId: string;
+  skillName?: string;
+  timestamp: string;
+  durationMs?: number;
+  source: 'transcript' | 'api' | 'simulation';
+}
+
+export type WsMessage =
+  | {
+      type: 'skills:snapshot';
+      skills: Skill[];
+      categories: Category[];
+      activeSkillIds: string[];
+      history: UsageHistoryEntry[];
+      watchedDirs: string[];
+      agents: AgentProfile[];
+      activeAgentId: string;
+      detectedSources: AgentSource[];
+    }
+  | {
+      type: 'agents:updated';
+      agents: AgentProfile[];
+      activeAgentId: string;
+      detectedSources: AgentSource[];
+    }
+  | {
+      type: 'skill:added';
+      skill: Skill;
+      categories: Category[];
+    }
+  | {
+      type: 'skill:updated';
+      skill: Skill;
+      categories: Category[];
+    }
+  | {
+      type: 'skill:removed';
+      skillId: string;
+      categories: Category[];
+    }
+  | {
+      type: 'execution:start';
+      event: ExecutionEvent;
+      historyEntry: UsageHistoryEntry;
+    }
+  | {
+      type: 'execution:end';
+      event: ExecutionEvent;
+      historyEntry?: UsageHistoryEntry;
+    };
